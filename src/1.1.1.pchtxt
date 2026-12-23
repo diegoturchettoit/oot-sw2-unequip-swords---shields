@@ -1,0 +1,63 @@
+@nsobid-E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348
+
+// The Legend of Zelda: Ocarina of Time (Switch 2, Title ID: 0400486024DEC000)
+// Version: 1.1.1 (v131072, NSO Build ID: E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348)
+//
+// Equip / Unequip Swords & Shields Mod (ExeFS-only, works for Child & Adult Link)
+//
+// Inside PaEquipmentMenu_00::onDecide (VMA 0x833da470, main+0x033BA470):
+//   - Pressing A on an equipment slot checks category ([sp, #0xc]):
+//       0 = Weapon (Swords), 3 = Shield (Shields), 4 = Armor (Tunics), 9 = HeadArmor, 10 = Boot.
+//   - Normally, only HeadArmor (9), Boot (10), and subcategory 0x13 toggle equip/unequip;
+//     Swords (0) and Shields (3) jump to 0x833da7ac and unconditionally call PouchMgr::equip (0x80a9acd0).
+//   - However, PouchMgr::unequip (0x833c6a40) and isEquipped (0x80a91080) natively support
+//     both Weapon (0) and Shield (3).
+//
+// This patch deduplicates two identical inlined strnlen loops inside sub_833da470
+// (0x833da5ac..0x833da644), freeing 17 instructions (0x833da5f8..0x833da638) inline:
+//   - Hooks 0x833da7b0 to check if category is Weapon (0) or Shield (3).
+//   - If already equipped (isEquipped == 1), calls PouchMgr::unequip(pouch, &itemName, 0)
+//     and notify(pouch, &itemName, 0), then refreshes the Equipment menu UI.
+//   - Otherwise falls back to normal equip/swap behavior.
+
+@flag print_values
+@flag offset_shift 0x100
+
+@enabled
+// Retarget Branch A strnlen exits to moved 3-instruction tail at 0x833da63c..0x833da644
+033BA5BC 010400B4
+033BA5C4 E8030034
+033BA5D4 40030054
+033BA5E8 16000014
+
+// Deduplicate Branch B strnlen -> jump into Branch A with x1 = x19
+033BA5F0 E10313AA
+033BA5F4 F0FFFF17
+
+// Inline Weapon (0) / Shield (3) equip-unequip toggle (0x833da5f8..0x833da638)
+033BA5F8 E80F40B9
+033BA5FC 68000034
+033BA600 1F0D0071
+033BA604 81010054
+033BA608 9EDA5A97
+033BA60C E803002A
+033BA610 C00240F9
+033BA614 A14300D1
+033BA618 E8000036
+033BA61C E2031F2A
+033BA620 08B1FF97
+033BA624 C00240F9
+033BA628 A14300D1
+033BA62C E2031F2A
+033BA630 66000014
+033BA634 62008052
+033BA638 5F000014
+
+// Moved Branch A/B tail (falls through into 0x833da648: sub w9, w9, #1)
+033BA63C E8031F2A
+033BA640 E91B40B9
+033BA644 E00314AA
+
+// Hook at 0x833da7b0 (replaces `mov w2, #3` with `b 0x833da5f8`)
+033BA7B0 92FFFF17
+@stop
